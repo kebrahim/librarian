@@ -24,6 +24,8 @@ https://libbyapp.com in a browser, search for that title, and check the
 Network tab for the real request shape to compare against SEARCH_URL below.
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
 import html

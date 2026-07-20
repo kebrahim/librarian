@@ -33,6 +33,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -83,9 +84,14 @@ def search_library(library_key: str, query: str, debug: bool = False) -> list[di
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if debug:
+            body = e.read().decode("utf-8", errors="replace")
+            print(f"  [debug] request failed for query={query!r}: HTTP {e.code}\n  [debug] URL: {url}\n  [debug] body: {body}", file=sys.stderr)
+        return []
     except Exception as e:
         if debug:
-            print(f"  [debug] request failed for query={query!r}: {e}", file=sys.stderr)
+            print(f"  [debug] request failed for query={query!r}: {e}\n  [debug] URL: {url}", file=sys.stderr)
         return []
 
     if debug:

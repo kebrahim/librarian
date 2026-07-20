@@ -67,7 +67,6 @@ def load_to_read(csv_path: str) -> list[dict]:
 def search_library(library_key: str, query: str, debug: bool = False) -> list[dict]:
     params = {
         "query": query,
-        "format": "ebook-overdrive,audiobook-overdrive,ebook-media-do,audiobook-mediado",
         "perPage": 5,
         "page": 1,
         "x-client-id": "dewey",

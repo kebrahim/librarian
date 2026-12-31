@@ -44,6 +44,8 @@ No dependencies beyond Python 3.9+ (standard library only).
 --output FILE        Output HTML path (default: availability.html)
 --delay SECONDS       Delay between requests, be polite to the API (default: 0.6)
 --debug               Print raw API responses, for troubleshooting matches
+--shelf SHELF         Goodreads Exclusive Shelf to check (default: to-read)
+--format FORMAT       Filter by format ID (e.g. ebook-kindle)
 ```
 
 ## Troubleshooting

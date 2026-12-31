@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cross-reference a Goodreads "to-read" export against a library's Libby/OverDrive
+Cross-reference a Goodreads shelf export against a library's Libby/OverDrive
 catalog and produce an HTML report of what's available to borrow right now.
 
 Usage:
@@ -15,6 +15,10 @@ Usage:
       --delay SECONDS       Delay between API calls, be polite (default: 0.6)
       --debug               Print raw JSON for each search so you can see
                              what fields the API is actually returning.
+      --format FORMAT       Only include titles with this format ID, e.g. ebook-kindle.
+      --shelf SHELF         Goodreads Exclusive Shelf to check (default: to-read).
+                             Examples: to-read, currently-reading, read.
+                             "want-to-read" is accepted as an alias for "to-read".
 
 This talks to thunder.api.overdrive.com, the same *unofficial* JSON API the
 Libby web/app client itself uses for search. It is not a documented public
@@ -46,12 +50,18 @@ def clean_isbn(value: str) -> str:
     return re.sub(r'[="]', "", value or "").strip()
 
 
-def load_to_read(csv_path: str) -> list[dict]:
+def normalize_shelf(shelf: str) -> str:
+    shelf = shelf.strip().lower().replace("_", "-").replace(" ", "-")
+    return "to-read" if shelf == "want-to-read" else shelf
+
+
+def load_to_read(csv_path: str, shelf: str = "to-read") -> list[dict]:
     books = []
+    shelf = normalize_shelf(shelf)
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            if (row.get("Exclusive Shelf") or "").strip().lower() != "to-read":
+            if normalize_shelf(row.get("Exclusive Shelf") or "") != shelf:
                 continue
             books.append(
                 {
@@ -99,7 +109,12 @@ def search_library(library_key: str, query: str, debug: bool = False) -> list[di
     return data.get("items", []) if isinstance(data, dict) else []
 
 
-def best_match(items: list[dict], book: dict) -> dict | None:
+def best_match(items: list[dict], book: dict, format_id: str | None = None) -> dict | None:
+    if format_id:
+        items = [
+            item for item in items
+            if any(fmt.get("id") == format_id for fmt in item.get("formats", []))
+        ]
     if not items:
         return None
     target_isbns = {i for i in (book["isbn13"], book["isbn"]) if i}
@@ -134,12 +149,13 @@ def availability_summary(item: dict) -> dict:
     }
 
 
-def check_book(library_key: str, book: dict, delay: float, debug: bool) -> dict:
+def check_book(library_key: str, book: dict, delay: float, debug: bool,
+               format_id: str | None = None) -> dict:
     query = f'{book["title"]} {book["author"]}'.strip()
     items = search_library(library_key, query, debug=debug)
     time.sleep(delay)
 
-    match = best_match(items, book)
+    match = best_match(items, book, format_id=format_id)
     if match is None:
         return {"found": False, **book}
 
@@ -223,18 +239,22 @@ def main():
     parser.add_argument("--output", default="availability.html", help="Output HTML file path")
     parser.add_argument("--delay", type=float, default=0.6, help="Seconds to wait between API calls")
     parser.add_argument("--debug", action="store_true", help="Print raw API responses for troubleshooting")
+    parser.add_argument("--format", dest="format_id", help="Only include titles with this format ID (e.g. ebook-kindle)")
+    parser.add_argument("--shelf", default="to-read", help="Goodreads Exclusive Shelf to check (default: to-read)")
     args = parser.parse_args()
 
-    books = load_to_read(args.csv_path)
+    shelf = normalize_shelf(args.shelf)
+    books = load_to_read(args.csv_path, shelf=shelf)
     if not books:
-        print("No 'to-read' books found in that CSV. Check the export includes your to-read shelf.", file=sys.stderr)
+        print(f"No books found on the Goodreads '{shelf}' shelf in that CSV.", file=sys.stderr)
         sys.exit(1)
 
-    print(f"Checking {len(books)} to-read books against Libby ({args.library_key})...")
+    format_label = f" ({args.format_id} format only)" if args.format_id else ""
+    print(f"Checking {len(books)} books from Goodreads '{shelf}' shelf{format_label} against Libby ({args.library_key})...")
     results = []
     for i, book in enumerate(books, 1):
         print(f"  [{i}/{len(books)}] {book['title']}")
-        results.append(check_book(args.library_key, book, args.delay, args.debug))
+        results.append(check_book(args.library_key, book, args.delay, args.debug, format_id=args.format_id))
 
     render_html(results, args.library_key, args.output)
     print(f"\nDone. Report written to {args.output}")
